@@ -2,7 +2,6 @@
 """Tests for gateway diagnostics sensors."""
 """Tests for gateway diagnostics sensors."""
 import pytest
-import asyncio
 from unittest.mock import MagicMock
 
 from homeassistant.helpers.entity import EntityCategory
@@ -76,7 +75,8 @@ def test_sensors_are_diagnostic_category(mock_coordinator, mock_entry):
         assert sensor.entity_category == EntityCategory.DIAGNOSTIC
 
 
-def test_sensors_unavailable_when_no_gateway(mock_coordinator, mock_entry):
+@pytest.mark.asyncio
+async def test_sensors_unavailable_when_no_gateway(mock_coordinator, mock_entry):
     """Sensors must be unavailable when coordinator has no gateway data."""
     mock_coordinator.data = {"modules": {}, "gateway_id": None, "plant_id": "plant-id-001"}
     mock_coordinator.gateway_id = None
@@ -86,8 +86,6 @@ def test_sensors_unavailable_when_no_gateway(mock_coordinator, mock_entry):
     hass = MagicMock()
     hass.data = {DOMAIN: {"test_entry_id_001": {"coordinator": mock_coordinator}}}
     
-    asyncio.get_event_loop().run_until_complete(
-        async_setup_entry(hass, mock_entry, async_add)
-    )
+    await async_setup_entry(hass, mock_entry, async_add)
     
     assert len(entities) == 0

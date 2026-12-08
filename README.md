@@ -17,7 +17,7 @@ A Home Assistant custom integration for **BTicino CLASSE100X** intercoms running
 
 ## What it does
 
-- **Open door locks** through the Legrand Eliot cloud
+- **Open door locks** through the Legrand SIP/TLS service
 - **Toggle the staircase light** relay
 - **Gateway diagnostics** — firmware version, IP address, connection state
 
@@ -31,6 +31,7 @@ A Home Assistant custom integration for **BTicino CLASSE100X** intercoms running
 - A BTicino CLASSE100X on **v1 firmware**
 - A **Legrand Eliot** account (same email + password as the old app)
 - `curl` available on the Home Assistant host (used for authentication)
+- Outbound access from Home Assistant to `vdesip.bs.iotleg.com:5228` (TCP)
 
 ---
 
@@ -62,9 +63,10 @@ Click the **Add Integration** button above, or go to **Settings → Devices & Se
 | **Email** | Your Legrand Eliot account email |
 | **Password** | Your Legrand Eliot password |
 | **Home** | If you have multiple homes, pick the right one |
-| `light_as_lock` | Optional — exposes the staircase light as a lock entity |
+| `light_as_lock` | Optional — exposes the staircase relay as a `lock.*` entity; use `lock.unlock` or `lock.open` to activate it (it relocks after 5 seconds) |
 
 Credentials are stored in the standard Home Assistant config entry store.
+The SIP account and client certificate are provisioned automatically the first time a door lock is opened and stored in Home Assistant's local storage.
 
 ---
 
@@ -72,11 +74,13 @@ Credentials are stored in the standard Home Assistant config entry store.
 
 | Entity | Description |
 |--------|-------------|
-| `lock.*` | One per door — momentary "unlock" with automatic relock after 5 seconds |
-| `light.*` | Staircase light relay (or a lock if `light_as_lock` is enabled) |
+| `lock.*` | One per door, plus the staircase relay as a momentary lock when `light_as_lock` is enabled |
+| `light.*` | Staircase light relay when `light_as_lock` is disabled |
 | `sensor.*_firmware` | Gateway firmware version |
 | `sensor.*_ip_address` | Gateway local IP address |
 | `sensor.*_connection_state` | Gateway connection state (CONNECTED / offline) |
+
+The first two lock-type modules encountered in the Legrand API response are named **Serrure** and **Portail**, respectively. The first light-type module is named **Lumière**.
 
 ---
 
@@ -84,7 +88,7 @@ Credentials are stored in the standard Home Assistant config entry store.
 
 - **No ring/doorbell detection in v1.0.0.** Ring events on v1 firmware are delivered via Firebase Cloud Messaging (FCM) to the mobile app. Server-side FCM reception is planned for v1.1.0.
 - **No video or audio.** The integration does not tap the SIP stream.
-- **Cloud polling only.** Module state refreshes every 5 minutes. Door open commands are immediate REST calls.
+- **Cloud polling only.** Module state refreshes every 5 minutes. Door open commands use a separate SIP/TLS connection and require outbound access to the Legrand SIP service.
 
 If you need ring notifications today, keep the official app installed on a phone for alerts and use this integration for door open and light actions.
 
@@ -98,7 +102,7 @@ If you need ring notifications today, keep the official app installed on a phone
 | **"Cannot connect"** | Legrand Eliot cloud unreachable, or `curl` missing from HA host | Check `https://api.developer.legrand.com` is reachable; ensure `curl` is installed |
 | **No devices show up** | Wrong home selected, or no v1 firmware devices on account | Verify in the old Android app that your device appears |
 | **Door entity "Unavailable"** | Gateway is offline | Check the gateway connection-state sensor; power-cycle the intercom |
-| **`lock.unlock` fires but door doesn't open** | Token expired or gateway lost cloud link | Reload the integration; check the integration debug log |
+| **`lock.unlock` fires but door doesn't open** | SIP service is unreachable, certificate/account provisioning failed, or gateway is offline | Check outbound TCP access to `vdesip.bs.iotleg.com:5228` and the integration logs |
 | **"Home + Security app works but this doesn't"** | You're on the newer Netatmo firmware | Use [`bticino_intercom`](https://github.com/k-the-hidden-hero/bticino_intercom) instead |
 
 Enable debug logging:
@@ -109,6 +113,22 @@ logger:
   logs:
     custom_components.bticino_v1: debug
 ```
+
+For a local, read-only check of Legrand authentication and the CA certificate response, run this from the repository root after installing the test dependencies:
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.check_legrand_ca
+```
+
+The script reads `BTIcino_USER` and `BTIcino_PASS` from the process environment when set; otherwise, it prompts for both without echoing them. It reports only a sanitized authentication failure category, never an OAuth code or credential. It does not save credentials, provision an account, or send a door command.
+
+To test SIP provisioning and send a real open command from this computer, run:
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.test_legrand_sip_open
+```
+
+This may create a separate SIP test account and certificate in Legrand. The script asks you to type `OPEN` immediately before sending the command; doing so may physically open the selected portal. The account ID is stable across runs, and credentials/private keys are not saved by the script.
 
 ---
 

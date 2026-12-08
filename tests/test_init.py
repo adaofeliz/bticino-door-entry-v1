@@ -108,10 +108,11 @@ async def test_setup_entry_api_error_raises_config_entry_not_ready(hass, mock_co
     mock_coordinator.async_config_entry_first_refresh = AsyncMock(
         side_effect=ConfigEntryNotReady("API down")
     )
+    mock_api = AsyncMock()
 
     with (
         patch("custom_components.bticino_v1.AuthHandler", return_value=mock_auth),
-        patch("custom_components.bticino_v1.LegrandApiClientV1"),
+        patch("custom_components.bticino_v1.LegrandApiClientV1", return_value=mock_api),
         patch("custom_components.bticino_v1.BticinoV1Coordinator", return_value=mock_coordinator),
         patch("custom_components.bticino_v1.Store") as mock_store_cls,
     ):
@@ -122,6 +123,8 @@ async def test_setup_entry_api_error_raises_config_entry_not_ready(hass, mock_co
         from custom_components.bticino_v1 import async_setup_entry
         with pytest.raises(ConfigEntryNotReady):
             await async_setup_entry(hass, mock_config_entry)
+
+    mock_api.close.assert_awaited_once()
 
 
 @pytest.mark.asyncio
@@ -168,10 +171,11 @@ async def test_unload_entry_cleans_hass_data(hass, mock_config_entry):
     mock_auth.set_tokens = MagicMock()
     mock_auth.close = AsyncMock()
     mock_coordinator = _make_mock_coordinator()
+    mock_api = AsyncMock()
 
     with (
         patch("custom_components.bticino_v1.AuthHandler", return_value=mock_auth),
-        patch("custom_components.bticino_v1.LegrandApiClientV1"),
+        patch("custom_components.bticino_v1.LegrandApiClientV1", return_value=mock_api),
         patch("custom_components.bticino_v1.BticinoV1Coordinator", return_value=mock_coordinator),
         patch("custom_components.bticino_v1.Store") as mock_store_cls,
         patch.object(hass.config_entries, "async_forward_entry_setups", new=AsyncMock()),
@@ -199,10 +203,11 @@ async def test_unload_entry_closes_auth_session(hass, mock_config_entry):
     mock_auth.set_tokens = MagicMock()
     mock_auth.close = AsyncMock()
     mock_coordinator = _make_mock_coordinator()
+    mock_api = AsyncMock()
 
     with (
         patch("custom_components.bticino_v1.AuthHandler", return_value=mock_auth),
-        patch("custom_components.bticino_v1.LegrandApiClientV1"),
+        patch("custom_components.bticino_v1.LegrandApiClientV1", return_value=mock_api),
         patch("custom_components.bticino_v1.BticinoV1Coordinator", return_value=mock_coordinator),
         patch("custom_components.bticino_v1.Store") as mock_store_cls,
         patch.object(hass.config_entries, "async_forward_entry_setups", new=AsyncMock()),
@@ -217,11 +222,12 @@ async def test_unload_entry_closes_auth_session(hass, mock_config_entry):
         await async_unload_entry(hass, mock_config_entry)
 
     mock_auth.close.assert_called_once()
+    mock_api.close.assert_awaited_once()
 
 
 @pytest.mark.asyncio
 async def test_remove_entry_deletes_store(hass, mock_config_entry):
-    """async_remove_entry must call store.async_remove()."""
+    """async_remove_entry must delete token and SIP credential stores."""
     with patch("custom_components.bticino_v1.Store") as mock_store_cls:
         mock_store = AsyncMock()
         mock_store.async_remove = AsyncMock()
@@ -230,4 +236,4 @@ async def test_remove_entry_deletes_store(hass, mock_config_entry):
         from custom_components.bticino_v1 import async_remove_entry
         await async_remove_entry(hass, mock_config_entry)
 
-    mock_store.async_remove.assert_called_once()
+        assert mock_store.async_remove.await_count == 2
