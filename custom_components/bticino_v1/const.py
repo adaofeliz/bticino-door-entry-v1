@@ -10,6 +10,9 @@ PLATFORMS = [Platform.LOCK, Platform.LIGHT, Platform.SENSOR]
 # API
 API_BASE = "https://api.developer.legrand.com"
 APIM_SUBSCRIPTION_KEY = "f36968e522bf4ec3877fa491109d3d14"
+SIP_SERVER = "vdesip.bs.iotleg.com"
+SIP_PORT = 5228
+SIP_ROUTE_DOMAIN = "vdesip.bs.iotleg.com"
 
 # Azure B2C auth
 B2C_TENANT = "EliotClouduamprd.onmicrosoft.com"
@@ -36,6 +39,7 @@ LOCK_RELOCK_DELAY = 5  # seconds
 
 # Storage
 TOKEN_STORAGE_VERSION = 1
+SIP_STORAGE_VERSION = 1
 
 # hass.data keys
 COORDINATOR_KEY = "coordinator"
@@ -44,3 +48,4 @@ API_KEY = "api"
 
 # Default name
 DEFAULT_NAME = "BTicino Door Entry v1"
+LIGHT_ENTITY_NAME = "Lumière"

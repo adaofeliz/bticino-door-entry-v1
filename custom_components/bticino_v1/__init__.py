@@ -18,9 +18,11 @@ from .const import (
     COORDINATOR_KEY,
     DOMAIN,
     PLATFORMS,
+    SIP_STORAGE_VERSION,
     TOKEN_STORAGE_VERSION,
 )
 from .coordinator import BticinoV1Coordinator
+from .sip import BticinoV1SipController
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -52,11 +54,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         raise ConfigEntryAuthFailed(str(err)) from err
 
     api = LegrandApiClientV1(auth)
-    coordinator = BticinoV1Coordinator(hass, entry, auth, api)
+    sip_controller = BticinoV1SipController(hass, entry, api)
+    coordinator = BticinoV1Coordinator(hass, entry, auth, api, sip_controller)
 
     try:
         await coordinator.async_config_entry_first_refresh()
     except ConfigEntryNotReady:
+        await api.close()
         await auth.close()
         raise
 
@@ -78,6 +82,9 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         auth: AuthHandler = entry_data.get(AUTH_KEY)
         if auth:
             await auth.close()
+        api: LegrandApiClientV1 | None = entry_data.get(API_KEY)
+        if api:
+            await api.close()
         if not hass.data[DOMAIN]:
             hass.data.pop(DOMAIN)
     return unload_ok
@@ -90,3 +97,5 @@ async def async_reload_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     token_store = Store(hass, TOKEN_STORAGE_VERSION, f"{DOMAIN}.tokens.{entry.entry_id}")
     await token_store.async_remove()
+    sip_store = Store(hass, SIP_STORAGE_VERSION, f"{DOMAIN}.sip_credentials.{entry.entry_id}")
+    await sip_store.async_remove()

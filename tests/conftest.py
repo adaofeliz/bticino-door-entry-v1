@@ -36,7 +36,6 @@ def mock_api():
         {"id": "eu-id-001", "device": "audioVideoTerminal", "name": "A-Door",
          "deviceType": "EU", "status": "registered"},
     ])
-    api.open_lock = AsyncMock(return_value={})
     api.set_light = AsyncMock(return_value={})
     api.close = AsyncMock()
     return api

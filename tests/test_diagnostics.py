@@ -45,3 +45,19 @@ async def test_coordinator_data_included_in_diagnostics(mock_hass, mock_entry):
     result = await async_get_config_entry_diagnostics(mock_hass, mock_entry)
     assert "coordinator_data" in result
     assert "gateway_id" in result["coordinator_data"]
+
+@pytest.mark.asyncio
+async def test_lock_module_mapping_included_in_diagnostics(mock_hass, mock_entry):
+    mock_hass.data[DOMAIN][mock_entry.entry_id][COORDINATOR_KEY].data["modules"]["lock-001"] = {
+        "id": "lock-001",
+        "device": "lock",
+        "deviceType": "Lock",
+        "name": "Gate",
+        "gatewayId": "gateway-001",
+    }
+
+    result = await async_get_config_entry_diagnostics(mock_hass, mock_entry)
+
+    assert result["coordinator_data"]["lock_modules"] == [
+        {"id": "lock-001", "name": "Gate", "device_type": "Lock", "gateway_id": "gateway-001"}
+    ]

@@ -4,7 +4,7 @@ import json
 from datetime import timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers.update_coordinator import UpdateFailed
 
 from custom_components.bticino_v1.coordinator import BticinoV1Coordinator
@@ -45,9 +45,13 @@ def mock_auth():
 def mock_api():
     api = AsyncMock()
     api.get_modules = AsyncMock(return_value=MODULES_FIXTURE)
-    api.open_lock = AsyncMock(return_value={})
     api.set_light = AsyncMock(return_value={})
     return api
+
+
+@pytest.fixture
+def mock_sip():
+    return AsyncMock()
 
 
 @pytest.mark.asyncio
@@ -112,18 +116,47 @@ async def test_async_update_data_transient_error_returns_last_data(
 
 
 @pytest.mark.asyncio
-async def test_async_open_lock_calls_api_with_gateway_and_module_ids(
-    mock_hass, mock_entry, mock_auth, mock_api
+async def test_async_open_lock_calls_sip_with_gateway_and_module_ids(
+    mock_hass, mock_entry, mock_auth, mock_api, mock_sip
 ):
-    """async_open_lock must call api.open_lock(gateway_id, module_id)."""
-    coordinator = BticinoV1Coordinator(mock_hass, mock_entry, mock_auth, mock_api)
+    """async_open_lock must delegate the lock module and gateway to SIP."""
+    coordinator = BticinoV1Coordinator(mock_hass, mock_entry, mock_auth, mock_api, mock_sip)
     coordinator.data = {
         "modules": {},
         "gateway_id": "gateway-id-001",
         "plant_id": "plant-id-001",
     }
     await coordinator.async_open_lock("lock-id-001")
-    mock_api.open_lock.assert_called_once_with("gateway-id-001", "lock-id-001")
+    mock_sip.async_open_lock.assert_called_once_with("gateway-id-001", "lock-id-001")
+
+
+@pytest.mark.asyncio
+async def test_async_open_lock_prefers_module_gateway_id(mock_hass, mock_entry, mock_auth, mock_api, mock_sip):
+    """Lock commands must use the gateway ID attached to the target module when present."""
+    coordinator = BticinoV1Coordinator(mock_hass, mock_entry, mock_auth, mock_api, mock_sip)
+    coordinator.data = {
+        "modules": {"lock-id-001": {"gatewayId": "module-gateway-id-001"}},
+        "gateway_id": "gateway-id-001",
+        "plant_id": "plant-id-001",
+    }
+
+    await coordinator.async_open_lock("lock-id-001")
+
+    mock_sip.async_open_lock.assert_called_once_with("module-gateway-id-001", "lock-id-001")
+
+
+@pytest.mark.asyncio
+async def test_async_open_lock_reports_missing_gateway_id(
+    mock_hass, mock_entry, mock_auth, mock_api, mock_sip
+):
+    """Opening a lock must fail explicitly when no gateway ID is available."""
+    mock_entry.data["gateway_id"] = None
+    coordinator = BticinoV1Coordinator(mock_hass, mock_entry, mock_auth, mock_api, mock_sip)
+
+    with pytest.raises(HomeAssistantError, match="gateway_id is not known"):
+        await coordinator.async_open_lock("lock-id-001")
+
+    mock_sip.async_open_lock.assert_not_called()
 
 
 @pytest.mark.asyncio
@@ -137,3 +170,30 @@ async def test_async_set_light_calls_api(mock_hass, mock_entry, mock_auth, mock_
     }
     await coordinator.async_set_light("light-id-001", True)
     mock_api.set_light.assert_called_once_with("gateway-id-001", "light-id-001", True)
+
+
+@pytest.mark.asyncio
+async def test_async_set_light_prefers_module_gateway_id(mock_hass, mock_entry, mock_auth, mock_api):
+    """Light commands must use the gateway ID attached to the target module when present."""
+    coordinator = BticinoV1Coordinator(mock_hass, mock_entry, mock_auth, mock_api)
+    coordinator.data = {
+        "modules": {"light-id-001": {"gatewayId": "module-gateway-id-001"}},
+        "gateway_id": "gateway-id-001",
+        "plant_id": "plant-id-001",
+    }
+
+    await coordinator.async_set_light("light-id-001", True)
+
+    mock_api.set_light.assert_called_once_with("module-gateway-id-001", "light-id-001", True)
+
+
+@pytest.mark.asyncio
+async def test_async_set_light_reports_missing_gateway_id(mock_hass, mock_entry, mock_auth, mock_api):
+    """Changing a light must fail explicitly when no gateway ID is available."""
+    mock_entry.data["gateway_id"] = None
+    coordinator = BticinoV1Coordinator(mock_hass, mock_entry, mock_auth, mock_api)
+
+    with pytest.raises(HomeAssistantError, match="gateway_id is not known"):
+        await coordinator.async_set_light("light-id-001", True)
+
+    mock_api.set_light.assert_not_called()
